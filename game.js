@@ -149,10 +149,26 @@ let roomCode = "";
 let netSendTimer = 0;
 
 const PEER_CONFIG = {
+  debug: 1,
   config: {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" }
+      { urls: "stun:stun1.l.google.com:19302" },
+      {
+        urls: "turn:openrelay.metered.ca:80",
+        username: "openrelayproject",
+        credential: "openrelayproject"
+      },
+      {
+        urls: "turn:openrelay.metered.ca:443",
+        username: "openrelayproject",
+        credential: "openrelayproject"
+      },
+      {
+        urls: "turn:openrelay.metered.ca:443?transport=tcp",
+        username: "openrelayproject",
+        credential: "openrelayproject"
+      }
     ]
   }
 };
@@ -423,14 +439,22 @@ function setupJoin() {
 
   peer = new Peer(PEER_CONFIG);
   attachIncomingCallHandler(peer);
+  let joinTimeout = null;
   peer.on("open", () => {
     hostConn = peer.connect(targetId, { reliable: true });
+    joinTimeout = setTimeout(() => {
+      if (mode !== "client" || !hostConn || !hostConn.open) {
+        setStatus(`"${roomCode}" e connect hoyni — P1 ke abar OK chapte bolo, ba retry koro.`, true);
+      }
+    }, 8000);
     hostConn.on("open", () => {
+      if (joinTimeout) clearTimeout(joinTimeout);
       mode = "client";
       setStatus(`Connected to "${roomCode}"! Starting...`);
     });
     hostConn.on("data", handleClientMessage);
     hostConn.on("close", () => {
+      if (joinTimeout) clearTimeout(joinTimeout);
       setStatus("Disconnected from host.", true);
       if (running) endGame("Host disconnected.");
     });
@@ -1551,3 +1575,12 @@ function loop(now) {
 
 highScoreDisplay.textContent = highScore.toLocaleString();
 requestAnimationFrame(loop);
+
+// Auto-fill & join if ?room=CODE is in URL
+const urlParams = new URLSearchParams(window.location.search);
+const urlRoom = urlParams.get("room");
+if (urlRoom) {
+  coopSection.classList.remove("hidden");
+  roomCodeInput.value = urlRoom;
+  confirmRoomCode();
+}
