@@ -555,6 +555,7 @@ let waveTimer = 0;
 let shakeTime = 0;
 let shakeStrength = 0;
 
+let localClientBullets = [];
 let stars = [];
 let playerBullets = [];
 let enemyBullets = [];
@@ -770,7 +771,8 @@ function handleClientMessage(msg) {
         radius: (e.r || 14) * sc, hp: e.hp, maxHp: e.mhp, color: e.c
       };
     });
-    playerBullets = msg.pb.map((b) => ({ x: b.x * width, y: b.y * height, color: b.c }));
+    playerBullets = msg.pb.filter((b) => b.o !== myPlayerId).map((b) => ({ x: b.x * width, y: b.y * height, color: b.c, owner: b.o }));
+    playerBullets.push(...localClientBullets);
     enemyBullets = msg.eb.map((b) => ({ x: b.x * width, y: b.y * height, r: (b.r || 4) * getEntityScale(), color: b.c }));
     powerups = msg.pw.map((p) => ({ x: p.x * width, y: p.y * height, radius: (p.r || 17) * getEntityScale(), kind: p.k }));
     updateHUD();
@@ -823,7 +825,8 @@ function broadcastState() {
     pb: playerBullets.map((b) => ({
       x: +(b.x / width).toFixed(4),
       y: +(b.y / height).toFixed(4),
-      c: b.color
+      c: b.color,
+      o: b.owner || 1
     })),
     eb: enemyBullets.map((b) => ({
       x: +(b.x / width).toFixed(4),
@@ -919,6 +922,7 @@ function startGame(nextMode = "solo") {
   shakeTime = 0;
 
   playerBullets = [];
+  localClientBullets = [];
   enemyBullets = [];
   enemies = [];
   particles = [];
@@ -1194,12 +1198,41 @@ function update(dt) {
         }
         p.x = Math.max(p.radius + 8, Math.min(width - p.radius - 8, p.x));
         p.y = Math.max(p.radius + topSafe, Math.min(height - p.radius - 12, p.y));
+
+        // Local visual bullets for own ship so fire always matches ship position
+        p.fireCooldown = (p.fireCooldown || 0) - dt;
+        if (p.fireCooldown <= 0) {
+          p.fireCooldown = p.fireRate || 0.13;
+          const st = PLAYER_STYLES[p.id] || PLAYER_STYLES[2];
+          if (p.tripleTimer > 0) {
+            localClientBullets.push(
+              { x: p.x, y: p.y - 22, vx: 0, vy: -760, color: st.bullet, owner: p.id },
+              { x: p.x - 10, y: p.y - 16, vx: -135, vy: -730, color: st.bullet, owner: p.id },
+              { x: p.x + 10, y: p.y - 16, vx: 135, vy: -730, color: st.bullet, owner: p.id }
+            );
+          } else {
+            localClientBullets.push(
+              { x: p.x - 7, y: p.y - 18, vx: 0, vy: -760, color: st.bullet, owner: p.id },
+              { x: p.x + 7, y: p.y - 18, vx: 0, vy: -760, color: st.bullet, owner: p.id }
+            );
+          }
+          playSound("shoot");
+        }
       } else if (p.tx !== undefined && p.ty !== undefined) {
         const lerp = Math.min(1, dt * 20);
         p.x += (p.tx - p.x) * lerp;
         p.y += (p.ty - p.y) * lerp;
       }
     }
+
+    for (let i = localClientBullets.length - 1; i >= 0; i--) {
+      const b = localClientBullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.y < -20 || b.x < -20 || b.x > width + 20) localClientBullets.splice(i, 1);
+    }
+    playerBullets = playerBullets.filter((b) => b.owner !== myPlayerId);
+    playerBullets.push(...localClientBullets);
 
     netSendTimer += dt;
     if (netSendTimer >= 0.02 && ws && ws.readyState === 1) {
@@ -1425,6 +1458,15 @@ function update(dt) {
   }
 
   if (mode === "host" && running) {
+    for (let i = localClientBullets.length - 1; i >= 0; i--) {
+      const b = localClientBullets[i];
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.y < -20 || b.x < -20 || b.x > width + 20) localClientBullets.splice(i, 1);
+    }
+    playerBullets = playerBullets.filter((b) => b.owner !== myPlayerId);
+    playerBullets.push(...localClientBullets);
+
     netSendTimer += dt;
     if (netSendTimer >= 0.025) {
       netSendTimer = 0;
