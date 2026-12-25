@@ -498,18 +498,6 @@ kbd {
   color: #ff5c7a;
 }
 
-.creator-credit {
-  margin-top: 16px;
-  font-size: 11px;
-  color: #7ea0d6;
-  letter-spacing: 0.06em;
-}
-
-.creator-credit span {
-  color: #e6f1ff;
-  font-weight: 700;
-}
-
 /* Mobile & Small Phone Layout */
 @media (max-width: 680px) {
   .hud {
