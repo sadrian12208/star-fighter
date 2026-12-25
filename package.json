@@ -1,0 +1,12 @@
+{
+  "name": "star-fighter-relay",
+  "version": "1.0.0",
+  "description": "Tiny zero-storage WebSocket relay for Star Fighter 3P Co-op",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
