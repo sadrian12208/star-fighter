@@ -154,25 +154,25 @@ let netSendTimer = 0;
 const PEER_CONFIG = {
   debug: 1,
   config: {
+    iceCandidatePoolSize: 4,
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },
       { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun2.l.google.com:19302" },
       { urls: "stun:stun.cloudflare.com:3478" },
       {
-        urls: "turn:openrelay.metered.ca:80",
-        username: "openrelayproject",
-        credential: "openrelayproject"
+        urls: "turn:a.relay.metered.ca:80",
+        username: "e8dd65b92f6448453953c7a7",
+        credential: "uWdWNcQ3/5sH+8fD"
       },
       {
-        urls: "turn:openrelay.metered.ca:443",
-        username: "openrelayproject",
-        credential: "openrelayproject"
+        urls: "turn:a.relay.metered.ca:443",
+        username: "e8dd65b92f6448453953c7a7",
+        credential: "uWdWNcQ3/5sH+8fD"
       },
       {
-        urls: "turn:openrelay.metered.ca:443?transport=tcp",
-        username: "openrelayproject",
-        credential: "openrelayproject"
+        urls: "turn:a.relay.metered.ca:443?transport=tcp",
+        username: "e8dd65b92f6448453953c7a7",
+        credential: "uWdWNcQ3/5sH+8fD"
       }
     ]
   }
