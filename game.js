@@ -181,13 +181,14 @@ const PLAYER_STYLES = {
 
 // --- Voice Call (WebRTC P2P Mesh, No Database) ---
 let localAudioStream = null;
-let activeCalls = new Map(); // peerId -> MediaConnection
+let incomingCalls = new Map(); // peerId -> MediaConnection
+let outgoingCalls = new Map(); // peerId -> MediaConnection
 let callOn = false;
 
 function updateCallBtnUI() {
   callBtn.classList.toggle("active", callOn);
   callBtn.textContent = callOn ? "🎙️" : "📞";
-  callBtn.title = callOn ? "End Voice Call" : "Start Voice Call";
+  callBtn.title = callOn ? "Mute / End My Mic" : "Turn On My Mic";
 }
 
 function attachRemoteAudio(peerId, stream) {
@@ -204,6 +205,13 @@ function attachRemoteAudio(peerId, stream) {
   audio.play().catch(() => {});
 }
 
+function unlockRemoteAudios() {
+  if (!remoteAudios) return;
+  remoteAudios.querySelectorAll("audio").forEach((a) => {
+    a.play().catch(() => {});
+  });
+}
+
 function removeRemoteAudio(peerId) {
   const audio = document.getElementById(`aud-${peerId}`);
   if (audio) audio.remove();
@@ -211,11 +219,10 @@ function removeRemoteAudio(peerId) {
 
 function stopVoiceCall() {
   callOn = false;
-  for (const [pid, call] of activeCalls.entries()) {
+  for (const call of outgoingCalls.values()) {
     try { call.close(); } catch (_) {}
-    removeRemoteAudio(pid);
   }
-  activeCalls.clear();
+  outgoingCalls.clear();
   if (localAudioStream) {
     localAudioStream.getTracks().forEach((t) => t.stop());
     localAudioStream = null;
@@ -223,30 +230,36 @@ function stopVoiceCall() {
   updateCallBtnUI();
 }
 
-function wireCallEvents(mediaCall, remotePeerId) {
-  activeCalls.set(remotePeerId, mediaCall);
+function wireIncomingCall(mediaCall, remotePeerId) {
+  incomingCalls.set(remotePeerId, mediaCall);
   mediaCall.on("stream", (remoteStream) => {
     attachRemoteAudio(remotePeerId, remoteStream);
   });
   mediaCall.on("close", () => {
-    activeCalls.delete(remotePeerId);
+    incomingCalls.delete(remotePeerId);
     removeRemoteAudio(remotePeerId);
   });
 }
 
+function wireOutgoingCall(mediaCall, remotePeerId) {
+  outgoingCalls.set(remotePeerId, mediaCall);
+  mediaCall.on("stream", (remoteStream) => {
+    attachRemoteAudio(remotePeerId, remoteStream);
+  });
+  mediaCall.on("close", () => {
+    outgoingCalls.delete(remotePeerId);
+  });
+}
+
 function attachIncomingCallHandler(p) {
-  p.on("call", async (incoming) => {
-    try {
-      if (!localAudioStream) {
-        localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      }
+  p.on("call", (incoming) => {
+    // Answer immediately (with localAudioStream if our mic is already on, else receive-only)
+    if (localAudioStream && callOn) {
       incoming.answer(localAudioStream);
-      callOn = true;
-      updateCallBtnUI();
-    } catch (_) {
+    } else {
       incoming.answer();
     }
-    wireCallEvents(incoming, incoming.peer);
+    wireIncomingCall(incoming, incoming.peer);
   });
 }
 
@@ -254,13 +267,14 @@ async function callAllOtherPeers() {
   if (!peer || !localAudioStream) return;
   const targets = knownPeerIds.filter((pid) => pid && pid !== peer.id);
   for (const pid of targets) {
-    if (activeCalls.has(pid)) continue;
+    if (outgoingCalls.has(pid)) continue;
     const outgoing = peer.call(pid, localAudioStream);
-    if (outgoing) wireCallEvents(outgoing, pid);
+    if (outgoing) wireOutgoingCall(outgoing, pid);
   }
 }
 
 async function toggleVoiceCall() {
+  unlockRemoteAudios();
   if (callOn) {
     stopVoiceCall();
     return;
@@ -277,7 +291,7 @@ async function toggleVoiceCall() {
   } catch (_) {
     callOn = false;
     updateCallBtnUI();
-    alert("Microphone permission dao (Vercel/HTTPS e best kaj kore).");
+    alert("Microphone permission dao (Chrome/Safari HTTPS e best kaj kore).");
   }
 }
 
@@ -294,6 +308,11 @@ function getRoomCode() {
 
 function cleanupPeer() {
   stopVoiceCall();
+  for (const call of incomingCalls.values()) {
+    try { call.close(); } catch (_) {}
+  }
+  incomingCalls.clear();
+  if (remoteAudios) remoteAudios.innerHTML = "";
   clientConns.forEach((c) => { try { c.conn.close(); } catch (_) {} });
   clientConns = [];
   if (hostConn) {
@@ -579,6 +598,7 @@ function setPointerPos(clientX, clientY) {
 }
 canvas.addEventListener("pointerdown", (e) => {
   ensureAudio();
+  unlockRemoteAudios();
   if (!running) return;
   if (activePointerId !== null && activePointerId !== e.pointerId) return;
   activePointerId = e.pointerId;
