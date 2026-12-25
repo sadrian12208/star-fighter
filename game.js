@@ -154,6 +154,8 @@ const PEER_CONFIG = {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },
       { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun2.l.google.com:19302" },
+      { urls: "stun:stun.cloudflare.com:3478" },
       {
         urls: "turn:openrelay.metered.ca:80",
         username: "openrelayproject",
@@ -459,13 +461,10 @@ function setupJoin() {
   peer = new Peer(PEER_CONFIG);
   attachIncomingCallHandler(peer);
   let joinTimeout = null;
-  peer.on("open", () => {
+  let retried = false;
+
+  function connectToHost() {
     hostConn = peer.connect(targetId, { reliable: true });
-    joinTimeout = setTimeout(() => {
-      if (mode !== "client" || !hostConn || !hostConn.open) {
-        setStatus(`"${roomCode}" e connect hoyni — P1 ke abar OK chapte bolo, ba retry koro.`, true);
-      }
-    }, 8000);
     hostConn.on("open", () => {
       if (joinTimeout) clearTimeout(joinTimeout);
       mode = "client";
@@ -477,6 +476,25 @@ function setupJoin() {
       setStatus("Disconnected from host.", true);
       if (running) endGame("Host disconnected.");
     });
+  }
+
+  peer.on("open", () => {
+    connectToHost();
+    joinTimeout = setTimeout(() => {
+      if (mode !== "client" || !hostConn || !hostConn.open) {
+        if (!retried) {
+          retried = true;
+          setStatus(`Retrying "${roomCode}"...`);
+          try { hostConn?.close(); } catch (_) {}
+          connectToHost();
+          joinTimeout = setTimeout(() => {
+            if (mode !== "client" || !hostConn || !hostConn.open) {
+              setStatus(`"${roomCode}" e connect hoyni — Chrome/Safari te open kore try koro.`, true);
+            }
+          }, 6000);
+        }
+      }
+    }, 4500);
   });
 
   peer.on("error", (err) => {
@@ -504,10 +522,17 @@ roomCodeInput.addEventListener("keydown", (e) => {
   }
 });
 
+function getSavedHighScore() {
+  try { return Number(localStorage.getItem("starFighterHighScore") || 0); } catch (_) { return 0; }
+}
+function saveHighScore(val) {
+  try { localStorage.setItem("starFighterHighScore", String(val)); } catch (_) {}
+}
+
 // --- Game State ---
 const keys = {};
 let running = false;
-let highScore = Number(localStorage.getItem("starFighterHighScore") || 0);
+let highScore = getSavedHighScore();
 let wave = 1;
 let lastTime = 0;
 let spawnTimer = 0;
@@ -698,7 +723,7 @@ function handleClientMessage(msg) {
     const tot = totalScore();
     if (tot > highScore) {
       highScore = tot;
-      localStorage.setItem("starFighterHighScore", String(highScore));
+      saveHighScore(highScore);
     }
     enemies = msg.en.map((e) => {
       const sc = getEntityScale();
@@ -889,7 +914,7 @@ function endGame(note = "") {
   const tot = totalScore();
   if (tot > highScore) {
     highScore = tot;
-    localStorage.setItem("starFighterHighScore", String(highScore));
+    saveHighScore(highScore);
   }
 
   if (mode === "solo") {
@@ -1229,7 +1254,7 @@ function update(dt) {
           const tot = totalScore();
           if (tot > highScore) {
             highScore = tot;
-            localStorage.setItem("starFighterHighScore", String(highScore));
+            saveHighScore(highScore);
           }
           updateHUD();
           const n = e.type === "heavy" ? 28 : 16;
