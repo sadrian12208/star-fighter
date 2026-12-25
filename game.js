@@ -946,7 +946,7 @@ function spawnEnemy() {
   if (wave >= 2 && roll > 0.65) type = "fighter";
   if (wave >= 3 && roll > 0.87) type = "heavy";
 
-  const speedScale = 1.15 + (wave - 1) * 0.08;
+  const speedScale = 1.24 + (wave - 1) * 0.09;
 
   if (type === "scout") {
     enemies.push({
