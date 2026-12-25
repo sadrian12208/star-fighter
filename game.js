@@ -512,8 +512,8 @@ function createPlayer(id, x, color, accent) {
     y: height - 95,
     radius: 18 * sc,
     speed: 520,
-    lives: 3,
-    maxLives: 3,
+    lives: 5,
+    maxLives: 5,
     score: 0,
     alive: true,
     fireCooldown: 0,
@@ -655,7 +655,7 @@ function handleClientMessage(msg) {
           const st = PLAYER_STYLES[p.id] || PLAYER_STYLES[1];
           return {
             id: p.id, x: p.x * width, y: p.y * height, radius: 18,
-            lives: p.l, maxLives: 3, score: p.s, alive: p.a,
+            lives: p.l, maxLives: 5, score: p.s, alive: p.a,
             tripleTimer: p.tr, invulnTimer: p.iv, color: st.color, accent: st.accent
           };
         });
@@ -759,7 +759,7 @@ function broadcastState() {
 function renderLives(container, playerObj, extraClass = "") {
   container.innerHTML = "";
   const lives = playerObj ? playerObj.lives : 0;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     const pip = document.createElement("div");
     pip.className = "life-pip" + (extraClass ? ` ${extraClass}` : "") + (i >= lives ? " lost" : "");
     container.appendChild(pip);
@@ -946,7 +946,7 @@ function spawnEnemy() {
   if (wave >= 2 && roll > 0.65) type = "fighter";
   if (wave >= 3 && roll > 0.87) type = "heavy";
 
-  const speedScale = 1.35 + (wave - 1) * 0.1;
+  const speedScale = 1.15 + (wave - 1) * 0.08;
 
   if (type === "scout") {
     enemies.push({
@@ -1168,27 +1168,27 @@ function update(dt) {
           [-0.22, 0, 0.22].forEach((offset) => {
             enemyBullets.push({
               x: e.x, y: e.y + e.radius - 4,
-              vx: Math.cos(aimAngle + offset) * 300,
-              vy: Math.sin(aimAngle + offset) * 300,
+              vx: Math.cos(aimAngle + offset) * 250,
+              vy: Math.sin(aimAngle + offset) * 250,
               r: 5, color: "#e056fd"
             });
           });
-          e.fireTimer = Math.max(0.8, 1.5 - wave * 0.06);
+          e.fireTimer = Math.max(0.9, 1.65 - wave * 0.06);
         } else if (e.type === "fighter") {
           enemyBullets.push({
             x: e.x, y: e.y + e.radius - 4,
-            vx: Math.cos(aimAngle) * 340,
-            vy: Math.sin(aimAngle) * 340,
+            vx: Math.cos(aimAngle) * 280,
+            vy: Math.sin(aimAngle) * 280,
             r: 4.5, color: "#ff9f43"
           });
-          e.fireTimer = Math.max(0.7, 1.35 - wave * 0.05);
+          e.fireTimer = Math.max(0.8, 1.5 - wave * 0.05);
         } else {
           enemyBullets.push({
             x: e.x, y: e.y + e.radius - 2,
-            vx: 0, vy: 330 + wave * 14,
+            vx: 0, vy: 270 + wave * 12,
             r: 4, color: "#ff5c7a"
           });
-          e.fireTimer = Math.max(0.85, 1.65 - wave * 0.05);
+          e.fireTimer = Math.max(0.95, 1.8 - wave * 0.05);
         }
         playSound("enemyShoot");
       }
