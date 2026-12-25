@@ -334,8 +334,11 @@ function cleanupPeer() {
 
 function broadcastToClients(payload) {
   for (const entry of clientConns) {
-    if (entry.conn && entry.conn.open) {
-      entry.conn.send(payload);
+    const c = entry.conn;
+    if (c && c.open) {
+      const dc = c.dataChannel;
+      if (dc && dc.bufferedAmount > 32768) continue; // Prevent WebRTC bufferbloat/freeze
+      c.send(payload);
     }
   }
 }
@@ -604,6 +607,8 @@ initStars();
 // --- Input ---
 function sendClientInputNow() {
   if (mode === "client" && running && hostConn && hostConn.open) {
+    const dc = hostConn.dataChannel;
+    if (dc && dc.bufferedAmount > 16384) return;
     hostConn.send(getLocalInput());
   }
 }
@@ -641,7 +646,7 @@ window.addEventListener("pointermove", (e) => {
   if (activePointerId !== null && e.pointerId !== activePointerId) return;
   setPointerPos(e.clientX, e.clientY);
   const now = performance.now();
-  if (now - lastPointerSend >= 16) {
+  if (now - lastPointerSend >= 33) {
     lastPointerSend = now;
     sendClientInputNow();
   }
@@ -1035,7 +1040,9 @@ function addShake(strength, duration) {
 }
 
 function spawnExplosion(x, y, color, count = 16) {
+  const maxParticles = isMobile ? 70 : 140;
   for (let i = 0; i < count; i++) {
+    if (particles.length >= maxParticles) particles.shift();
     const angle = Math.random() * Math.PI * 2;
     const speed = 50 + Math.random() * 230;
     particles.push({
@@ -1138,9 +1145,9 @@ function update(dt) {
 
   if (mode === "client") {
     netSendTimer += dt;
-    if (netSendTimer >= 0.016 && hostConn && hostConn.open) {
+    if (netSendTimer >= 0.033 && hostConn && hostConn.open) {
       netSendTimer = 0;
-      hostConn.send(getLocalInput());
+      sendClientInputNow();
     }
     return;
   }
@@ -1359,7 +1366,7 @@ function update(dt) {
 
   if (mode === "host" && running) {
     netSendTimer += dt;
-    if (netSendTimer >= 0.016) {
+    if (netSendTimer >= 0.033) {
       netSendTimer = 0;
       broadcastState();
     }
@@ -1589,28 +1596,22 @@ function draw() {
   ctx.restore();
 }
 
-let hostTickInterval = null;
-function startHostTick() {
-  if (hostTickInterval) clearInterval(hostTickInterval);
-  hostTickInterval = setInterval(() => {
-    if (running && mode === "host") {
-      const now = performance.now();
-      const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
-      lastTime = now;
-      update(dt);
-    }
-  }, 16);
-}
-startHostTick();
+// Fallback tick ONLY when host tab is hidden in background
+setInterval(() => {
+  if (document.hidden && running && mode === "host") {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.033);
+    lastTime = now;
+    update(dt);
+  }
+}, 50);
 
 let lastDrawTime = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - lastDrawTime) / 1000 || 0.016);
   lastDrawTime = now;
-  if (mode !== "host" || !running) {
-    lastTime = now;
-    update(dt);
-  }
+  lastTime = now;
+  update(dt);
   draw();
   requestAnimationFrame(loop);
 }
