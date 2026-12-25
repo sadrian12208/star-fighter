@@ -52,12 +52,15 @@ let width = window.innerWidth;
 let height = window.innerHeight;
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") || window.innerWidth < 768;
+
 function resize() {
   width = window.innerWidth;
   height = window.innerHeight;
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = width * dpr;
-  canvas.height = height * dpr;
+  const maxDpr = isMobile ? 1.5 : 2;
+  dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 window.addEventListener("resize", resize);
@@ -802,8 +805,11 @@ function broadcastState() {
 
 // --- UI Helpers ---
 function renderLives(container, playerObj, extraClass = "") {
-  container.innerHTML = "";
   const lives = playerObj ? playerObj.lives : 0;
+  const key = `${lives}-${extraClass}`;
+  if (container.dataset.last === key) return;
+  container.dataset.last = key;
+  container.innerHTML = "";
   for (let i = 0; i < 5; i++) {
     const pip = document.createElement("div");
     pip.className = "life-pip" + (extraClass ? ` ${extraClass}` : "") + (i >= lives ? " lost" : "");
@@ -1378,12 +1384,16 @@ function drawPlayer(p) {
   ctx.lineTo(6, 15);
   ctx.closePath();
   ctx.fillStyle = st.flame;
-  ctx.shadowColor = st.flame;
-  ctx.shadowBlur = 14;
+  if (!isMobile) {
+    ctx.shadowColor = st.flame;
+    ctx.shadowBlur = 12;
+  }
   ctx.fill();
 
-  ctx.shadowBlur = 18;
-  ctx.shadowColor = st.accent;
+  if (!isMobile) {
+    ctx.shadowBlur = 14;
+    ctx.shadowColor = st.accent;
+  }
   ctx.fillStyle = st.color;
   ctx.beginPath();
   ctx.moveTo(0, -24);
@@ -1434,8 +1444,10 @@ function drawPlayer(p) {
 function drawEnemy(e) {
   ctx.save();
   ctx.translate(e.x, e.y);
-  ctx.shadowColor = e.color;
-  ctx.shadowBlur = 14;
+  if (!isMobile) {
+    ctx.shadowColor = e.color;
+    ctx.shadowBlur = 10;
+  }
   ctx.fillStyle = e.color;
 
   if (e.type === "scout") {
@@ -1509,8 +1521,10 @@ function draw() {
     ctx.scale(pulse, pulse);
     ctx.strokeStyle = col;
     ctx.lineWidth = 2.5;
-    ctx.shadowColor = col;
-    ctx.shadowBlur = 20;
+    if (!isMobile) {
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 16;
+    }
     ctx.beginPath();
     ctx.arc(0, 0, p.radius + 3, 0, Math.PI * 2);
     ctx.stroke();
@@ -1531,47 +1545,30 @@ function draw() {
 
   for (const b of playerBullets) {
     const col = b.color || "#38d9ff";
-    ctx.save();
-    const grad = ctx.createLinearGradient(b.x, b.y - 14, b.x, b.y + 12);
-    grad.addColorStop(0, "#ffffff");
-    grad.addColorStop(0.45, col);
-    grad.addColorStop(1, "rgba(56, 217, 255, 0)");
-    ctx.shadowColor = col;
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(b.x - 2.6, b.y - 14, 5.2, 24, 3);
-    } else {
-      ctx.rect(b.x - 2.6, b.y - 14, 5.2, 24);
-    }
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(b.x - 3.5, b.y - 14, 7, 24);
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(b.x - 2, b.y - 13, 4, 20);
+    ctx.globalAlpha = 1;
     ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    if (ctx.roundRect) {
-      ctx.roundRect(b.x - 1.1, b.y - 13, 2.2, 13, 2);
-    } else {
-      ctx.rect(b.x - 1.1, b.y - 13, 2.2, 13);
-    }
-    ctx.fill();
-    ctx.restore();
+    ctx.fillRect(b.x - 1, b.y - 12, 2, 12);
   }
 
   for (const b of enemyBullets) {
-    ctx.save();
-    ctx.shadowColor = b.color;
-    ctx.shadowBlur = 14;
     ctx.fillStyle = b.color;
+    ctx.globalAlpha = 0.35;
     ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r + 0.8, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, b.r + 3, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r + 0.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
     ctx.beginPath();
     ctx.arc(b.x, b.y, Math.max(1.5, b.r * 0.48), 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
   }
 
   for (const e of enemies) drawEnemy(e);
