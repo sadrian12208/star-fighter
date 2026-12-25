@@ -142,10 +142,13 @@ muteBtn.addEventListener("click", () => {
 
 // --- Multiplayer State (Up to 3 Players, PeerJS WebRTC, No Database) ---
 const MAX_PLAYERS = 3;
+const RELAY_URL = "wss://star-fighter-fdgq.onrender.com";
+let ws = null;
+let remoteMemberIds = []; // for host: [2, 3]
 let mode = "solo"; // "solo" | "host" | "client"
 let peer = null;
-let hostConn = null; // used by clients to talk to host
-let clientConns = []; // used by host: [{ id: 2|3, conn }]
+let hostConn = null; // kept for legacy voice call fallback
+let clientConns = []; // kept for voice call peer tracking
 let myPlayerId = 1;
 let knownPeerIds = []; // list of all peerIds in the room for voice call
 let roomCode = "";
@@ -313,11 +316,11 @@ function getRoomCode() {
 
 function cleanupPeer() {
   stopVoiceCall();
-  for (const call of incomingCalls.values()) {
-    try { call.close(); } catch (_) {}
+  if (ws) {
+    try { ws.close(); } catch (_) {}
+    ws = null;
   }
-  incomingCalls.clear();
-  if (remoteAudios) remoteAudios.innerHTML = "";
+  remoteMemberIds = [];
   clientConns.forEach((c) => { try { c.conn.close(); } catch (_) {} });
   clientConns = [];
   if (hostConn) {
@@ -333,13 +336,8 @@ function cleanupPeer() {
 }
 
 function broadcastToClients(payload) {
-  for (const entry of clientConns) {
-    const c = entry.conn;
-    if (c && c.open) {
-      const dc = c.dataChannel;
-      if (dc && dc.bufferedAmount > 32768) continue; // Prevent WebRTC bufferbloat/freeze
-      c.send(payload);
-    }
+  if (ws && ws.readyState === 1 && ws.bufferedAmount < 32768) {
+    ws.send(JSON.stringify(payload));
   }
 }
 
@@ -363,88 +361,99 @@ function setupHost() {
     roomCodeInput.focus();
     return;
   }
-  if (typeof Peer === "undefined") {
-    setStatus("PeerJS load hoyni — internet connection check koro.", true);
-    return;
-  }
   cleanupPeer();
   roomCode = code;
-  const peerId = `sf-coop-${roomCode}`;
-  setStatus(`Connecting to room "${roomCode}"...`);
+  setStatus(`Connecting to "${roomCode}"... (prothom bar 30-50s lagte pare)`);
 
-  peer = new Peer(peerId, PEER_CONFIG);
-  attachIncomingCallHandler(peer);
-  peer.on("open", () => {
-    mode = "host";
-    myPlayerId = 1;
-    knownPeerIds = [peer.id];
-    setStatus(`Room ready! Code: "${roomCode}" — P2 / P3 join kora porjonto wait korchi...`);
-  });
+  try {
+    ws = new WebSocket(RELAY_URL);
+  } catch (_) {
+    setStatus("Connection failed! Abar try koro.", true);
+    return;
+  }
 
-  peer.on("connection", (c) => {
-    if (clientConns.length >= MAX_PLAYERS - 1) {
-      c.on("open", () => {
-        c.send({ t: "full" });
-        setTimeout(() => { try { c.close(); } catch (_) {} }, 200);
-      });
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ t: "join", room: roomCode }));
+  };
+
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+    if (msg.t === "full") {
+      setStatus("Room full! Max 3 players allowed.", true);
+      cleanupPeer();
       return;
     }
 
-    const usedIds = new Set([1, ...clientConns.map((x) => x.id)]);
-    const assignedId = !usedIds.has(2) ? 2 : 3;
-    const entry = { id: assignedId, conn: c };
-    clientConns.push(entry);
-
-    c.on("open", () => {
-      c.send({ t: "welcome", id: assignedId, room: roomCode });
-      updateKnownPeersFromHost();
-
-      if (!running) {
-        startGame("host");
+    if (msg.t === "joined") {
+      myPlayerId = msg.id;
+      roomCode = msg.room || roomCode;
+      mode = myPlayerId === 1 ? "host" : "client";
+      if (mode === "host") {
+        setStatus(`Room ready! Code: "${roomCode}" — P2 / P3 join kora porjonto wait korchi...`);
       } else {
-        // Mid-match joiner spawns with full equal stats
-        const spawnX = width * (assignedId === 2 ? 0.5 : 0.72);
-        const st = PLAYER_STYLES[assignedId];
-        if (!players.find((pl) => pl.id === assignedId)) {
-          players.push(createPlayer(assignedId, spawnX, st.color, st.accent));
-        }
+        setStatus(`Connected to "${roomCode}" as P${myPlayerId}! Starting...`);
       }
-      broadcastToClients({ t: "start", room: roomCode, count: 1 + clientConns.length });
-      broadcastState();
-    });
+      return;
+    }
 
-    c.on("data", (msg) => {
-      if (!msg) return;
+    if (msg.t === "members" && mode === "host") {
+      const others = (msg.members || []).filter((m) => m.id !== 1).map((m) => m.id);
+      remoteMemberIds = others;
+      if (others.length > 0) {
+        if (!running) {
+          startGame("host");
+        } else {
+          for (const id of others) {
+            if (!players.find((pl) => pl.id === id)) {
+              const st = PLAYER_STYLES[id] || PLAYER_STYLES[2];
+              players.push(createPlayer(id, width * (id === 2 ? 0.5 : 0.72), st.color, st.accent));
+            }
+          }
+        }
+        broadcastToClients({ t: "start", room: roomCode, count: 1 + others.length });
+        broadcastState();
+      }
+      return;
+    }
+
+    if (msg.t === "leave") {
+      if (mode === "host") {
+        remoteMemberIds = (msg.members || []).filter((m) => m.id !== 1).map((m) => m.id);
+        const pl = players.find((p) => p.id === msg.id);
+        if (pl) { pl.alive = false; pl.lives = 0; }
+        if (running) updateHUD();
+      } else if (msg.id === 1) {
+        setStatus("Host disconnected.", true);
+        if (running) endGame("Host disconnected.");
+      }
+      return;
+    }
+
+    if (mode === "host") {
       if (msg.t === "input") {
-        const pl = players.find((p) => p.id === assignedId);
+        const pl = players.find((p) => p.id === msg.from);
         if (pl) pl.input = msg;
       } else if (msg.t === "restart_req") {
         startGame("host");
-        broadcastToClients({ t: "start", room: roomCode, count: 1 + clientConns.length });
+        broadcastToClients({ t: "start", room: roomCode, count: 1 + remoteMemberIds.length });
         broadcastState();
       }
-    });
-
-    c.on("close", () => {
-      clientConns = clientConns.filter((x) => x.id !== assignedId);
-      const pl = players.find((p) => p.id === assignedId);
-      if (pl) {
-        pl.alive = false;
-        pl.lives = 0;
-      }
-      updateKnownPeersFromHost();
-      if (running) updateHUD();
-    });
-  });
-
-  peer.on("error", (err) => {
-    if (err.type === "unavailable-id") {
-      setStatus(`Room "${roomCode}" found! Joining...`);
-      setupJoin();
-    } else {
-      setStatus(`Error: ${err.type}`, true);
+    } else if (mode === "client") {
+      handleClientMessage(msg);
     }
-  });
+  };
+
+  ws.onerror = () => {
+    setStatus("Server waking up — ektu pore abar OK chapo.", true);
+  };
+
+  ws.onclose = () => {
+    if (running && mode !== "solo") {
+      setStatus("Disconnected from server.", true);
+    }
+  };
 }
 
 function setupJoin() {
@@ -606,10 +615,8 @@ initStars();
 
 // --- Input ---
 function sendClientInputNow() {
-  if (mode === "client" && running && hostConn && hostConn.open) {
-    const dc = hostConn.dataChannel;
-    if (dc && dc.bufferedAmount > 16384) return;
-    hostConn.send(getLocalInput());
+  if (mode === "client" && running && ws && ws.readyState === 1 && ws.bufferedAmount < 16384) {
+    ws.send(JSON.stringify(getLocalInput()));
   }
 }
 
@@ -769,7 +776,7 @@ function broadcastFX(x, y, color, count, sound, shake = 0) {
 }
 
 function broadcastState() {
-  if (mode !== "host" || clientConns.length === 0) return;
+  if (mode !== "host" || remoteMemberIds.length === 0) return;
   broadcastToClients({
     t: "state",
     go: !running,
@@ -900,7 +907,7 @@ function startGame(nextMode = "solo") {
     players = [createPlayer(1, width / 2, PLAYER_STYLES[1].color, PLAYER_STYLES[1].accent)];
     roomBadge.classList.add("hidden");
   } else if (mode === "host") {
-    const activeIds = [1, ...clientConns.map((c) => c.id).sort()];
+    const activeIds = [1, ...remoteMemberIds.slice().sort()];
     players = activeIds.map((id, i) => {
       const frac = (i + 1) / (activeIds.length + 1);
       const st = PLAYER_STYLES[id] || PLAYER_STYLES[1];
@@ -965,12 +972,12 @@ startBtn.addEventListener("click", () => {
 });
 
 restartBtn.addEventListener("click", () => {
-  if (mode === "host" && clientConns.length > 0) {
+  if (mode === "host" && remoteMemberIds.length > 0) {
     startGame("host");
-    broadcastToClients({ t: "start", room: roomCode, count: 1 + clientConns.length });
+    broadcastToClients({ t: "start", room: roomCode, count: 1 + remoteMemberIds.length });
     broadcastState();
-  } else if (mode === "client" && hostConn && hostConn.open) {
-    hostConn.send({ t: "restart_req" });
+  } else if (mode === "client" && ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ t: "restart_req" }));
   } else {
     startGame("solo");
   }
@@ -1145,7 +1152,7 @@ function update(dt) {
 
   if (mode === "client") {
     netSendTimer += dt;
-    if (netSendTimer >= 0.033 && hostConn && hostConn.open) {
+    if (netSendTimer >= 0.033 && ws && ws.readyState === 1) {
       netSendTimer = 0;
       sendClientInputNow();
     }
