@@ -653,7 +653,7 @@ window.addEventListener("pointermove", (e) => {
   if (activePointerId !== null && e.pointerId !== activePointerId) return;
   setPointerPos(e.clientX, e.clientY);
   const now = performance.now();
-  if (now - lastPointerSend >= 33) {
+  if (now - lastPointerSend >= 20) {
     lastPointerSend = now;
     sendClientInputNow();
   }
@@ -727,11 +727,29 @@ function handleClientMessage(msg) {
       startGame("client");
     }
     wave = msg.wv;
+    const prevPlayers = players;
     players = msg.pl.map((p) => {
       const st = PLAYER_STYLES[p.id] || PLAYER_STYLES[1];
+      const sx = p.x * width;
+      const sy = p.y * height;
+      const prev = prevPlayers.find((op) => op.id === p.id);
+      let nx = sx;
+      let ny = sy;
+      if (prev && p.id === myPlayerId && p.a) {
+        // Client-side prediction blend: keep local ship responsive under finger
+        const dist = Math.hypot(sx - prev.x, sy - prev.y);
+        if (dist < 70) {
+          nx = prev.x + (sx - prev.x) * 0.25;
+          ny = prev.y + (sy - prev.y) * 0.25;
+        }
+      } else if (prev && p.a) {
+        nx = prev.x + (sx - prev.x) * 0.6;
+        ny = prev.y + (sy - prev.y) * 0.6;
+      }
       return {
-        id: p.id, x: p.x * width, y: p.y * height, radius: 18,
-        lives: p.l, maxLives: 3, score: p.s, alive: p.a,
+        id: p.id, x: nx, y: ny, radius: 18 * getEntityScale(),
+        speed: 520,
+        lives: p.l, maxLives: 5, score: p.s, alive: p.a,
         tripleTimer: p.tr, invulnTimer: p.iv, color: st.color, accent: st.accent
       };
     });
@@ -1151,8 +1169,30 @@ function update(dt) {
   if (!running) return;
 
   if (mode === "client") {
+    // Local prediction for own ship so touch/keys have 0ms lag
+    const me = players.find((p) => p.id === myPlayerId);
+    if (me && me.alive) {
+      const inp = getLocalInput();
+      const sc = getEntityScale();
+      const topSafe = (hud ? hud.offsetHeight : 54) + 12;
+      me.radius = 18 * sc;
+      if (inp.dx !== 0 || inp.dy !== 0) {
+        const len = Math.hypot(inp.dx, inp.dy);
+        me.x += (inp.dx / len) * (me.speed || 520) * dt;
+        me.y += (inp.dy / len) * (me.speed || 520) * dt;
+      } else if (inp.pointerActive) {
+        const tx = inp.px * width;
+        const ty = inp.py * height;
+        const follow = Math.min(1, dt * 24);
+        me.x += (tx - me.x) * follow;
+        me.y += (ty - me.y) * follow;
+      }
+      me.x = Math.max(me.radius + 8, Math.min(width - me.radius - 8, me.x));
+      me.y = Math.max(me.radius + topSafe, Math.min(height - me.radius - 12, me.y));
+    }
+
     netSendTimer += dt;
-    if (netSendTimer >= 0.033 && ws && ws.readyState === 1) {
+    if (netSendTimer >= 0.02 && ws && ws.readyState === 1) {
       netSendTimer = 0;
       sendClientInputNow();
     }
@@ -1373,7 +1413,7 @@ function update(dt) {
 
   if (mode === "host" && running) {
     netSendTimer += dt;
-    if (netSendTimer >= 0.033) {
+    if (netSendTimer >= 0.025) {
       netSendTimer = 0;
       broadcastState();
     }
