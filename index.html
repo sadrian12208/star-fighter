@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#040610" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Star Fighter — Solo & 3P Co-op</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <div class="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="hud-item">
+          <span class="label p1-label" id="scoreLabel1">SCORE</span>
+          <span id="scoreDisplay" class="value">0</span>
+        </div>
+        <div id="p2ScoreHud" class="hud-item hidden">
+          <span class="label p2-label">P2</span>
+          <span id="p2ScoreDisplay" class="value p2-val">0</span>
+        </div>
+        <div id="p3ScoreHud" class="hud-item hidden">
+          <span class="label p3-label">P3</span>
+          <span id="p3ScoreDisplay" class="value p3-val">0</span>
+        </div>
+        <div id="highHud" class="hud-item">
+          <span class="label">HIGH</span>
+          <span id="highScoreDisplay" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <span class="label">WAVE</span>
+        <span id="waveDisplay" class="value">1</span>
+        <div id="roomBadge" class="room-badge hidden"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="lives-wrap">
+          <span class="label p1-label" id="p1LivesLabel">SHIELD</span>
+          <div id="livesDisplay" class="lives"></div>
+        </div>
+        <div id="p2LivesWrap" class="lives-wrap hidden">
+          <span class="label p2-label">P2</span>
+          <div id="p2LivesDisplay" class="lives"></div>
+        </div>
+        <div id="p3LivesWrap" class="lives-wrap hidden">
+          <span class="label p3-label">P3</span>
+          <div id="p3LivesDisplay" class="lives"></div>
+        </div>
+        <button id="callBtn" class="btn-call hidden" title="Toggle Voice Call">📞</button>
+        <button id="quitBtn" class="btn-quit" title="Quit to Main Menu">QUIT</button>
+        <button id="muteBtn" class="icon-btn" title="Toggle Sound">🔊</button>
+      </div>
+    </div>
+
+    <div id="remoteAudios" style="display:none"></div>
+
+    <div id="spectatorBanner" class="spectator-banner hidden">
+      YOU ARE OUT — SPECTATING
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="startScreen" class="overlay">
+      <div class="panel">
+        <h1 class="title">STAR <span>FIGHTER</span></h1>
+        <p class="subtitle">Dodge enemy fire, destroy starships, rack up points.</p>
+
+        <div class="controls-grid">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>Arrows</kbd><span>Move</span></div>
+          <div><kbd>Space</kbd> / Auto<span>Fire</span></div>
+          <div><span>Mouse / Touch</span><span>Drag to Fly</span></div>
+        </div>
+
+        <div class="mode-buttons">
+          <button id="startBtn" class="btn-primary">1 PLAYER</button>
+          <button id="multiBtn" class="btn-multi">MULTIPLAYER</button>
+        </div>
+
+        <div id="coopSection" class="coop-box hidden">
+          <div class="divider"><span>ENTER ROOM CODE</span></div>
+          <div class="room-row">
+            <input id="roomCodeInput" type="text" placeholder="Enter secret room code..." maxlength="24" autocomplete="off" />
+            <button id="roomOkBtn" class="btn-ok" type="button">OK</button>
+          </div>
+          <div id="netStatus" class="net-status"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="panel">
+        <h2 class="title danger">MISSION FAILED</h2>
+        <p id="gameOverNote" class="subtitle"></p>
+
+        <div id="soloStats" class="stats">
+          <div class="stat">
+            <span class="label">FINAL SCORE</span>
+            <span id="finalScore" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">BEST SCORE</span>
+            <span id="finalHighScore" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">WAVE</span>
+            <span id="finalWave" class="value">1</span>
+          </div>
+        </div>
+
+        <div id="coopStats" class="stats coop-stats hidden">
+          <div class="stat p1-stat">
+            <span class="label p1-label">PLAYER 1</span>
+            <span id="finalP1Score" class="value">0</span>
+          </div>
+          <div class="stat p2-stat">
+            <span class="label p2-label">PLAYER 2</span>
+            <span id="finalP2Score" class="value p2-val">0</span>
+          </div>
+          <div id="finalP3Stat" class="stat p3-stat hidden">
+            <span class="label p3-label">PLAYER 3</span>
+            <span id="finalP3Score" class="value p3-val">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">TOTAL</span>
+            <span id="finalTotalScore" class="value">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">WAVE</span>
+            <span id="finalCoopWave" class="value">1</span>
+          </div>
+        </div>
+
+        <div class="gameover-actions">
+          <button id="restartBtn" class="btn-primary">PLAY AGAIN</button>
+          <button id="menuBtn" class="btn-secondary">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
