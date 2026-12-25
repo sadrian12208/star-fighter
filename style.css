@@ -498,43 +498,6 @@ kbd {
   color: #ff5c7a;
 }
 
-.inapp-warn {
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(255, 159, 67, 0.14);
-  border: 1px solid rgba(255, 159, 67, 0.5);
-  color: #ffd8a8;
-  font-size: 12px;
-  display: grid;
-  gap: 8px;
-}
-
-.inapp-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.btn-inapp {
-  flex: 1;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: none;
-  background: #ff9f43;
-  color: #1a0d00;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  text-align: center;
-  cursor: pointer;
-}
-
-.btn-inapp.secondary {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-}
-
 /* Mobile & Small Phone Layout */
 @media (max-width: 680px) {
   .hud {

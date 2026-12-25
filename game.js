@@ -1596,32 +1596,6 @@ function loop(now) {
 highScoreDisplay.textContent = highScore.toLocaleString();
 requestAnimationFrame(loop);
 
-// Detect Messenger / Instagram / Facebook in-app browser
-const ua = navigator.userAgent || "";
-const isInApp = /FBAN|FBAV|Instagram|Messenger/i.test(ua);
-if (isInApp) {
-  const inAppWarn = document.getElementById("inAppWarn");
-  const openChromeBtn = document.getElementById("openChromeBtn");
-  const copyLinkBtn = document.getElementById("copyLinkBtn");
-  if (inAppWarn) {
-    inAppWarn.classList.remove("hidden");
-    const isAndroid = /Android/i.test(ua);
-    if (isAndroid && openChromeBtn) {
-      const noProto = window.location.href.replace(/^https?:\/\//, "");
-      openChromeBtn.href = `intent://${noProto}#Intent;scheme=https;package=com.android.chrome;end`;
-    } else if (openChromeBtn) {
-      openChromeBtn.classList.add("hidden");
-    }
-    if (copyLinkBtn) {
-      copyLinkBtn.addEventListener("click", () => {
-        navigator.clipboard?.writeText(window.location.href).then(() => {
-          copyLinkBtn.textContent = "COPIED!";
-        }).catch(() => {});
-      });
-    }
-  }
-}
-
 // Auto-fill & join if ?room=CODE is in URL
 const urlParams = new URLSearchParams(window.location.search);
 const urlRoom = urlParams.get("room");
