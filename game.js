@@ -755,6 +755,8 @@ function handleClientMessage(msg) {
         id: p.id, x: nx, y: ny, tx: sx, ty: sy,
         radius: 18 * getEntityScale(),
         speed: 520,
+        fireCooldown: prev ? (prev.fireCooldown || 0) : 0,
+        fireRate: 0.13,
         lives: p.l, maxLives: 5, score: p.s, alive: p.a,
         tripleTimer: p.tr, invulnTimer: p.iv, color: st.color, accent: st.accent
       };
@@ -1458,15 +1460,6 @@ function update(dt) {
   }
 
   if (mode === "host" && running) {
-    for (let i = localClientBullets.length - 1; i >= 0; i--) {
-      const b = localClientBullets[i];
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      if (b.y < -20 || b.x < -20 || b.x > width + 20) localClientBullets.splice(i, 1);
-    }
-    playerBullets = playerBullets.filter((b) => b.owner !== myPlayerId);
-    playerBullets.push(...localClientBullets);
-
     netSendTimer += dt;
     if (netSendTimer >= 0.025) {
       netSendTimer = 0;
